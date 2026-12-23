@@ -56,6 +56,11 @@ test('a role is read from a label or a plain request to check', () => {
   expect(rolesOf('Look at login', 'code-reviewer')).toEqual(['verifier'])
   // A mention, an unknown label or looking something up is not a check.
   expect(rolesOf('Add a review page')).toEqual(['worker'])
+  for (const work of ['Fix review comments', 'Review and fix the bug', 'Validate user input in form', 'build_audit_log', 'add_verification_email', 'email_verification', 'migrate_user_verification', 'debug_the_checker', 'improve code review']) {
+    expect(rolesOf(work)).toEqual(['worker'])
+  }
+  for (const check of ['Review the fix', 'review_login', 'verifier', 'code_reviewer', 'Re-review it']) expect(rolesOf(check)).toEqual(['verifier'])
+  expect(rolesOf('Fix login', 'code-reviewer')).toEqual(['worker'])
   expect(rolesOf('Check what Codex supports', 'Explore')).toEqual(['worker'])
   expect(rolesOf('Fix: verifier crash')).toEqual(['worker'])
   expect(rolesOf('')).toEqual(['worker'])
@@ -207,7 +212,7 @@ test('an unfinished step is not shown as done when the agent stops', () => {
 })
 
 test('the tree wraps long text and never cuts it', () => {
-  const words = 'Read the source files and run the whole test suite again, then /a/very/long/path/that/has/no/spaces/at/all.ts 日本語のテスト'
+  const words = `${'Read every file again. '.repeat(20)}Read the source files and run the whole test suite again, then /a/very/long/path/that/has/no/spaces/at/all.ts 日本語のテスト`
   const roles = [
     { name: 'Workers', state: 'active' as const, tasks: [{ state: 'active' as const, text: words, who: 'main agent' }, { state: 'todo' as const, text: 'b', who: null }] },
     { name: 'Memory', state: 'todo' as const, tasks: [{ state: 'todo' as const, text: 'Not yet', who: null }] },
@@ -220,4 +225,39 @@ test('the tree wraps long text and never cuts it', () => {
     expect(shown.replace(/\s/g, '')).toBe(words.replace(/\s/g, ''))
   }
   expect(treeOf(roles, 40).slice(-4).map(l => l.branch + l.mark + l.text)).toEqual(['│  │    main agent', '│  └─ ○ b', '└─ ○ Memory', '   └─ Not yet'])
+})
+
+test('a very long step title is kept whole', () => {
+  const title = 'word '.repeat(100).trim()
+  const s = putTask({ ...EMPTY, startedAt: 0 }, '1', { title }, 0)
+  expect(treeOf(teamOf(s), 40).some(l => l.text.includes('…'))).toBe(false)
+  expect(s.tasks[0]?.title).toBe(title)
+})
+
+test('a team of three is named step by step, each under its own role', () => {
+  let s: GlanceSnapshot = { ...EMPTY, status: 'working', startedAt: 0 }
+  const titles = ['Find the cause', 'Fix the login code', 'Check the fix', 'Grade the result', 'Save the lesson']
+  titles.forEach((title, i) => { s = putTask(s, `${i}`, { title }, 0) })
+  const team = [[1, 'Worker: fix login code'], [2, 'Verifier: check the fix'], [3, 'Judge: grade the result']] as const
+  for (const i of [0, 1, 2, 3, 4]) {
+    s = putTask(s, `${i}`, { status: 'in_progress' }, 0)
+    const label = team.find(([step]) => step === i)?.[1]
+    if (label) {
+      s = { ...s, agents: [...s.agents, { ...helper(label, rolesOf(label), 'running') }] }
+      expect(teamOf(s).flatMap(r => r.tasks).filter(t => t.state === 'active')).toHaveLength(1)
+      s = { ...s, agents: s.agents.map(a => ({ ...a, status: 'done' as const })) }
+    }
+    s = putTask(s, `${i}`, { status: 'completed' }, 1)
+  }
+  expect(tasksOf(s, 'Workers')).toEqual(['Find the cause / main agent', 'Fix the login code / Haiku 5.5 helper', 'Save the lesson / main agent'])
+  expect(tasksOf(s, 'Checker')).toEqual(['Check the fix / Haiku 5.5 helper, report is in'])
+  expect(tasksOf(s, 'Judge')).toEqual(['Grade the result / Haiku 5.5 helper, report is in'])
+})
+
+test('a check step done by the main agent is not a separate check', () => {
+  let s: GlanceSnapshot = { ...EMPTY, status: 'working', startedAt: 0, agents: [helper('fix login', ['worker'], 'done')] }
+  s = putTask(s, '1', { title: 'Review the fix', status: 'in_progress' }, 0)
+  s = putTask(s, '1', { status: 'completed' }, 1)
+  expect(tasksOf({ ...s, status: 'idle', ended: 'answer' }, 'Checker')).toEqual(['No separate check ran'])
+  expect(tasksOf(s, 'Workers')).toEqual(['Review the fix / main agent', 'fix login / Haiku 5.5 helper'])
 })

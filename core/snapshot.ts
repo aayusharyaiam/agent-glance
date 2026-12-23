@@ -69,14 +69,14 @@ export const putTask = (
   if (change.status === 'deleted') return { ...s, tasks: s.tasks.filter(t => t.id !== id) }
   const old = s.tasks.find(t => t.id === id)
   const status = change.status ?? old?.status ?? 'pending'
-  const title = oneLine(change.title ?? old?.title ?? 'A step', 200)
+  const title = oneLine(change.title ?? old?.title ?? 'A step')
   const isDone = status === 'completed'
   const credit = isDone && old?.status !== 'completed' ? creditFor(s, title, true) : null
   const task: GlanceTask = {
     id, title, status,
-    doing: oneLine(change.doing ?? old?.doing ?? title, 200),
+    doing: oneLine(change.doing ?? old?.doing ?? title),
     startedAt: status === 'in_progress' ? (old?.startedAt ?? at) : null,
-    by: isDone ? (credit ? { roles: credit.roles, who: credit.who } : (old?.by ?? null)) : null,
+    by: isDone ? (credit ? { roles: credit.roles, who: credit.who, helpers: credit.helpers } : (old?.by ?? null)) : null,
   }
   const hasJustEnded = isDone && old?.startedAt != null
   return {

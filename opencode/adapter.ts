@@ -1,9 +1,10 @@
 // Turns OpenCode's own session records into the snapshot the panel draws.
 // Nothing is kept: every drawing starts again from what OpenCode has stored.
 import { rolesOf } from '../core/roles'
-import { EMPTY, putTask } from '../core/snapshot'
+import { followReply } from '../core/checklist'
+import { EMPTY } from '../core/snapshot'
 import { describeTool, modelName, oneLine, rawTool, skillName } from '../core/words'
-import type { GlanceActivity, GlanceAgent, GlanceSnapshot, GlanceTask } from '../types'
+import type { GlanceActivity, GlanceAgent, GlanceSnapshot } from '../types'
 
 type Input = Readonly<Record<string, unknown>>
 type Call = { tool: string; input?: unknown }
@@ -55,7 +56,7 @@ const shared = (name: string, input: Input): [string, Input] => [
   { ...input, file_path: input.path ?? input.filePath, skill: input.skill ?? input.name ?? input.id },
 ]
 
-const isTool = (part: unknown): part is Tool => record(part).type === 'tool'
+const isTool = (part: unknown): part is Tool => record(part).type === 'tool' && typeof record(record(part).state).status === 'string'
 
 /** `execute` runs a script that calls other tools: say what those are. */
 const callsOf = (tool: Tool): Call[] => {
@@ -81,42 +82,6 @@ const textOf = (tool: Tool): string => {
 const STATUS: Readonly<Record<string, GlanceActivity['status']>> = { completed: 'done', error: 'failed' }
 const NOT_WORK = new Set(['subagent', 'skill', 'question'])
 
-type Step = { title: string; isDone: boolean }
-
-/**
- * The checklist in a reply, if it has one. OpenCode has no step list of its
- * own, so agents write theirs out: "- [x] Find the cause" or "☑ Find the cause".
- */
-export const checklistOf = (text: string): Step[] =>
-  text.split('\n').flatMap(line => {
-    const found = /^\s*(?:[-*+]|\d+[.)])?\s*(?:\[([ xX~\/-])\]|([☐☑☒✅✔✓⬜]))\uFE0F?\s+(.+)$/u.exec(line)
-    if (!found) return []
-    // "**Find the cause** — it throws when…": the step is the part before the dash.
-    const title = oneLine(found[3]!.replace(/[*_`]+/g, '').split(/\s+[—–]\s+|:\s/)[0]!)
-    return title ? [{ title, isDone: /[xX☑☒✅✔✓]/u.test(found[1] ?? found[2] ?? '') }] : []
-  })
-
-const plain = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-
-/** Brings the steps in line with the checklist the agent wrote last. */
-const follow = (s: GlanceSnapshot, steps: readonly Step[], at: number): GlanceSnapshot => {
-  const left = [...s.tasks]
-  const olds = steps.map((step, i) => {
-    const byTitle = left.findIndex(t => plain(t.title) === plain(step.title))
-    if (byTitle >= 0) return left.splice(byTitle, 1)[0]
-    const same = steps.length === s.tasks.length ? left.indexOf(s.tasks[i]!) : -1
-    return same >= 0 ? left.splice(same, 1)[0] : undefined
-  })
-  const base = { ...s, tasks: olds.filter(t => t !== undefined) as GlanceTask[] }
-  const next = steps.reduce((now, step, i) => {
-    const status = step.isDone ? 'completed' as const : 'pending' as const
-    return putTask(now, olds[i]?.id ?? `${at}:${i}`, { title: step.title, doing: step.title, status }, at)
-  }, base)
-  // Keep the agent's own order.
-  const order = new Map(steps.map((step, i) => [plain(step.title), i]))
-  return { ...next, tasks: [...next.tasks].sort((a, b) => order.get(plain(a.title))! - order.get(plain(b.title))!) }
-}
-
 const isMemorySave = (name: string, input: Input) =>
   (name === 'edit' || name === 'write') && /(^|[\\/])MEMORY\.md$/i.test(String(input.path ?? input.filePath ?? ''))
 
@@ -141,7 +106,7 @@ export const snapshotOf = (source: Source): GlanceSnapshot => {
   if (from < 0) return EMPTY
   const mine = messages.slice(from)
   const nameOf = (model: { id: string; providerID: string } | undefined) =>
-    model === undefined ? 'AI' : modelName(source.nameOf(model) ?? model.id)
+    model === undefined ? 'AI' : modelName(source.nameOf(model) ?? model.id.replace(/-/g, ' '))
 
   const activity: GlanceActivity[] = []
   // Followed as it happened, so each step names the helpers done by then.
@@ -169,12 +134,11 @@ export const snapshotOf = (source: Source): GlanceSnapshot => {
     }
     for (const part of m.content ?? []) {
       const { type, text } = record(part)
-      const steps = type === 'text' && typeof text === 'string' ? checklistOf(text) : []
-      if (steps.length > 0) story = follow(story, steps, m.time.created)
+      if (type === 'text' && typeof text === 'string') story = followReply(story, text, m.time.created)
     }
     for (const tool of (m.content ?? []).filter(isTool)) {
       const input = record(tool.state.input)
-      const status = STATUS[tool.state.status] ?? 'running'
+      const status = Object.hasOwn(STATUS, tool.state.status) ? STATUS[tool.state.status]! : 'running'
       if (tool.name === 'skill') skills.push(skillName(String(input.name ?? input.skill ?? input.id ?? 'a guide')))
       if (tool.name === 'subagent') {
         const id = record(tool.state.metadata).sessionID
@@ -207,7 +171,7 @@ export const snapshotOf = (source: Source): GlanceSnapshot => {
           ? calls.map(call => rawTool(...shared(call.tool, record(call.input)))).join(', ')
           : rawTool(name, known),
         isWork: !NOT_WORK.has(tool.name) && !(calls.length > 0 && calls.every(call => call.tool === 'search')),
-        startedAt: tool.time.ran ?? tool.time.created,
+        startedAt: tool.time?.ran ?? tool.time?.created ?? m.time.created,
         status,
       })
     }

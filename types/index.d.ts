@@ -21,7 +21,7 @@ export type GlanceActivity = {
 export type GlanceRole = 'worker' | 'verifier' | 'judge'
 
 /** The roles a step belongs to, and who did it, as shown. */
-export type GlanceCredit = { roles: GlanceRole[]; who: string }
+export type GlanceCredit = { roles: GlanceRole[]; who: string; helpers: number }
 
 export type GlanceAgent = {
   id: string

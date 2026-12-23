@@ -11,7 +11,7 @@ const fileName = (path: unknown): string =>
 const host = (url: unknown): string =>
   /^[a-z]+:\/\/(?:[^/@]*@)?([^/:?#]+)/i.exec(text(url))?.[1] ?? 'a web page'
 
-export const oneLine = (value: string, max = 200): string => {
+export const oneLine = (value: string, max = 2000): string => {
   const flat = value.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim()
   const letters = [...flat]
   return letters.length > max ? `${letters.slice(0, max - 1).join('')}…` : flat

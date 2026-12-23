@@ -8,8 +8,22 @@ const NAMES: Readonly<Record<string, GlanceRole>> = {
 }
 
 const LABEL = /^\s*([a-z]+(?:\s*(?:\+|&|\/|,|and)\s*[a-z]+)*)\s*:\s*/i
-const CHECKS = /^(re-?)?(verify|verification|review|validate|audit|double-check)\b/i
+// Asked to check, and nothing more: "Review the fix".
+const CHECKS = /^(re-?)?(verify|review|audit|double-check)\b/i
 const JUDGES = /^(judge|grade|evaluate)\b/i
+// Named for the role itself: "verifier", "code-reviewer". Not "email verification".
+const CHECKER = /^([\w.:]+ )?(reviewer|verifier|checker|auditor)$/i
+const JUDGE = /^([\w.:]+ )?(judge|grader)$/i
+// Work that touches a review is not one: "Fix review comments", "Review and fix it".
+const WORK = /(?:^|\b(?:and|then)\s+|[,&+]\s*)(fix|add|build|write|implement|create|update|change|make|address|apply|edit|resolve|remove|refactor|debug|handle|set up)\b/i
+
+const spaced = (name: string) => name.replace(/[_-]+/g, ' ').trim()
+const jobRole = (job: string): GlanceRole | null => {
+  const words = /^(re|double)-/i.test(job) ? job.trim() : spaced(job)
+  if (WORK.test(words)) return null
+  if (CHECKS.test(words) || CHECKER.test(words)) return 'verifier'
+  return JUDGES.test(words) || JUDGE.test(words) ? 'judge' : null
+}
 
 const labelled = (description: string): GlanceRole[] => {
   const names = LABEL.exec(description)?.[1]?.toLowerCase().split(/\s*(?:\+|&|\/|,|\band\b)\s*/) ?? []
@@ -25,22 +39,47 @@ const labelled = (description: string): GlanceRole[] => {
 export const rolesOf = (description: string, type = ''): GlanceRole[] => {
   const own = labelled(description)
   if (own.length > 0) return own
-  if (/review|verif|audit/i.test(type) || CHECKS.test(description.trim())) return ['verifier']
-  return JUDGES.test(description.trim()) || /judge|grader/i.test(type) ? ['judge'] : ['worker']
+  if (WORK.test(spaced(description))) return ['worker']
+  return [jobRole(description) ?? jobRole(type) ?? 'worker']
 }
 
 export const MAIN = 'main agent'
+const UNSURE = 'a helper or the main agent'
 
 /** What the helper was asked to do, without its role label. */
 const jobOf = (a: GlanceAgent) =>
-  oneLine(labelled(a.label).length > 0 ? a.label.replace(LABEL, '') : a.label, 200) || 'a task'
+  oneLine(labelled(a.label).length > 0 ? a.label.replace(LABEL, '') : a.label) || 'a task'
 
-const wordsOf = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])
+const SMALL_WORDS = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'then'])
+const wordsOf = (text: string) =>
+  new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(word => !SMALL_WORDS.has(word)))
+
+/** What kind of step a title names. Here "Check the fix" is a check. */
+const stepRole = (title: string): GlanceRole =>
+  WORK.test(title) ? 'worker'
+  : /\b(grade|judge|evaluate)\b/i.test(title) ? 'judge'
+  : /\b(check|verify|review|audit)\b/i.test(title) ? 'verifier'
+  : 'worker'
 
 /**
- * Who does a step: the helpers not yet named by an earlier step, or the main
- * agent. With several steps open at once, only helpers whose job shares a word
- * with the step count. A step being finished counts only finished helpers.
+ * How well a helper's job fits a step: shared words, and more for a check. A
+ * worker never fits a check, nor a checker a piece of work.
+ */
+const fit = (a: GlanceAgent, title: string, isOther = false): number => {
+  const role = stepRole(title)
+  const words = wordsOf(title)
+  const shared = [...wordsOf(jobOf(a))].filter(word => words.has(word)).length
+  // "Check the server logs" can be plain work, when the words clearly agree.
+  // It never draws a worker away from another step.
+  if (!isOther && role === 'verifier' && a.roles.includes('worker') && shared >= 2) return shared
+  if (!a.roles.includes(role)) return -1
+  return shared + (role === 'worker' ? 0 : 2)
+}
+
+/**
+ * Who does a step: the helpers not yet named by an earlier step whose job fits
+ * it best, or the main agent. A helper that fits no step counts only when a
+ * single step is under way. A step being finished counts only finished helpers.
  */
 export const creditFor = (
   s: GlanceSnapshot,
@@ -48,17 +87,24 @@ export const creditFor = (
   isFinished: boolean,
 ): GlanceCredit & { ids: string[] } => {
   const isAlone = s.tasks.filter(t => t.status === 'in_progress').length <= 1
-  const words = wordsOf(title)
-  const mine = s.agents.filter(
-    a =>
-      !a.isCredited &&
-      (a.status === 'done' || (!isFinished && a.status === 'running')) &&
-      (isAlone || [...wordsOf(a.label)].some(w => words.has(w))),
+  const others = s.tasks.filter(t => t.status !== 'completed' && t.title !== title)
+  const free = s.agents.filter(
+    a => !a.isCredited && (a.status === 'done' || (!isFinished && a.status === 'running')),
   )
-  if (mine.length === 0) return { roles: ['worker'], who: MAIN, ids: [] }
+  const mine = free.filter(a => {
+    const here = fit(a, title)
+    const elsewhere = Math.max(0, ...others.map(t => fit(a, t.title, true)))
+    return here > elsewhere || (here === elsewhere && isAlone)
+  })
+  if (mine.length === 0) {
+    // Helpers worked on several steps at once, and nothing tells them apart.
+    const isUnsure = !isAlone && free.some(a => fit(a, title) === 0)
+    return { roles: ['worker'], who: isUnsure ? UNSURE : MAIN, helpers: 0, ids: [] }
+  }
   return {
     roles: [...new Set(mine.flatMap(a => a.roles))],
     who: [...new Set(mine.map(a => `${a.model} helper`))].join(', '),
+    helpers: mine.length,
     ids: mine.map(a => a.id),
   }
 }
@@ -75,9 +121,9 @@ export const teamOf = (s: GlanceSnapshot): TeamRole[] => {
   const isReady = isOver && s.ended === 'answer'
   const note = (text: string): TeamTask => ({ state: 'todo', text, who: null })
   const work: Record<GlanceRole, TeamTask[]> = { worker: [], verifier: [], judge: [] }
-  const put = (roles: readonly GlanceRole[], task: TeamTask) => {
+  const put = (roles: readonly GlanceRole[], task: TeamTask, helpers = 1) => {
     // One helper that both checks and judges is one check, not two.
-    const isBoth = roles.includes('verifier') && roles.includes('judge')
+    const isBoth = helpers === 1 && roles.includes('verifier') && roles.includes('judge')
     for (const role of roles) {
       work[role].push(isBoth && role === 'judge' ? { ...task, text: 'Same helper as Checker', who: null } : task)
     }
@@ -88,12 +134,12 @@ export const teamOf = (s: GlanceSnapshot): TeamRole[] => {
     if (t.status === 'pending') {
       put(['worker'], { state: 'todo', text: t.title, who: null })
     } else if (t.status === 'completed') {
-      const by = t.by ?? { roles: ['worker' as const], who: MAIN }
-      put(by.roles, { state: 'done', text: t.title, who: by.who })
+      const by = t.by ?? { roles: ['worker' as const], who: MAIN, helpers: 0 }
+      put(by.roles, { state: 'done', text: t.title, who: by.who }, by.helpers)
     } else {
-      const { roles, who, ids } = creditFor(s, t.title, false)
+      const { roles, who, helpers, ids } = creditFor(s, t.title, false)
       ids.forEach(id => named.add(id))
-      put(roles, { state: isOver ? 'problem' : 'active', text: t.title, who: isOver ? 'not finished' : who })
+      put(roles, { state: isOver ? 'problem' : 'active', text: t.title, who: isOver ? 'not finished' : who }, helpers)
     }
   }
   for (const a of s.agents) {

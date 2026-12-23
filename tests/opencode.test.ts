@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
 import { teamOf } from '../core/roles'
-import { headline, speedOf } from '../core/snapshot'
-import { checklistOf, snapshotOf } from '../opencode/adapter'
+import { EMPTY, headline, speedOf } from '../core/snapshot'
+import { checklistOf, followReply } from '../core/checklist'
+import { snapshotOf } from '../opencode/adapter'
 import type { Child, Message, Source } from '../opencode/adapter'
 import { MESSAGES } from './samples/opencode'
 
@@ -77,7 +78,7 @@ test('an interrupted session says so and leaves nothing running', () => {
 
 test('odd or missing data does not break the panel', () => {
   expect(snapshotOf(source({ messages: [] })).startedAt).toBe(null)
-  const odd = [said('user'), said('assistant'), said('assistant', { content: [null, 'x', { type: 'tool', id: 'a', name: 'constructor', time: { created: 1 }, state: { status: 'streaming', input: '{"pa' } }] }), said('later-type')]
+  const odd = [said('user'), said('assistant'), said('assistant', { content: [null, 'x', { type: 'tool', id: 'a', name: 'constructor', time: { created: 1 }, state: { status: 'streaming', input: '{"pa' } }] }), said('assistant', { content: [{ type: 'tool' }, { type: 'tool', state: {} }] }), said('later-type')]
   expect(tasksOf(source({ messages: odd, isRunning: true }), 'Workers')).toEqual(['Using constructor / main agent'])
 })
 
@@ -100,4 +101,32 @@ test('the first open step is the one under way, with the helper doing it', () =>
   const from = source({ messages, isRunning: false, childOf: id => ({ ...DONE, isRunning: id === 'b' }) })
   expect(tasksOf(from, 'Workers')).toEqual(['Fix login / DeepSeek V4.1 Flash helper', 'Save'])
   expect(tasksOf(from, 'Checker')).toEqual(['Review it / DeepSeek V4.1 Flash helper'])
+})
+
+test('ordinary text and code never become steps or replace the plan', () => {
+  const plan = followReply(EMPTY, '- [x] Fix login\n- [ ] Deploy it', 0)
+  const titles = (text: string) => followReply(plan, text, 1).tasks.map(t => `${t.title}:${t.status}`)
+  const same = ['Fix login:completed', 'Deploy it:pending']
+  expect(titles('Summary:\n✅ Tests pass')).toEqual(same)
+  expect(titles('```md\n- [ ] sample\n```')).toEqual(same)
+  expect(titles('- [x] Something else')).toEqual(same)
+  expect(titles('✅ Deploy it')).toEqual(['Fix login:completed', 'Deploy it:completed'])
+  expect(titles('- [ ] New plan\n- [ ] Second')).toEqual(same)
+  expect(titles('- [x] Fix the login\n- [ ] Ship it')).toEqual(['Fix the login:completed', 'Ship it:pending'])
+  expect(checklistOf('✅ Tests pass')).toEqual([])
+})
+
+test('a few boxes change a plan without replacing it', () => {
+  const after = (plan: string, text: string) => followReply(followReply(EMPTY, plan, 0), text, 1).tasks.map(t => `${t.title}:${t.status}`)
+  const plan = '- [x] Find cause\n- [ ] Fix it\n- [ ] Test it'
+  expect(after(plan, 'Also noted:\n- [ ] Update docs')).toEqual(['Find cause:completed', 'Fix it:pending', 'Test it:pending'])
+  expect(after(plan, 'Next:\n- [x] Fix it\n- [ ] Test it')).toEqual(['Find cause:completed', 'Fix it:completed', 'Test it:pending'])
+  expect(after(plan, '- [ ] Test it\n- [ ] Ship it')).toEqual(['Find cause:completed', 'Fix it:pending', 'Test it:pending', 'Ship it:pending'])
+  expect(after('- [x] Find cause\n- [ ] Fix it', 'Open questions:\n- [ ] Keep the old API?\n- [ ] Ship Friday?')).toEqual(['Find cause:completed', 'Fix it:pending'])
+  const over = '- [x] A one\n- [x] B two'
+  expect(after(over, 'Before merging:\n- [ ] You review the diff')).toEqual(['A one:completed', 'B two:completed'])
+  expect(after(over, '- [ ] C\n- [ ] D\n- [ ] E')).toEqual(['C:pending', 'D:pending', 'E:pending'])
+  // A step the agent opens again is open again.
+  expect(after(over, '- [x] A one\n- [ ] B two')).toEqual(['A one:completed', 'B two:pending'])
+  expect(checklistOf('````md\n```\n- [ ] sample\n```\n````\n- [ ] Real')).toEqual([{ title: 'Real', isDone: false }])
 })
