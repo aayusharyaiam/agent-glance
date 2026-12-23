@@ -31,6 +31,7 @@ test('steps, tools and waiting reach the panel on every surface', async ($, on) 
 
   await $.session.start(START)
   await $.prompt.submit({ text: 'fix it', wait: false, origin: { kind: 'composer' } })
+  await $.turn.start({ text: 'fix it', turnId: 't' })
   await $.session.state({ status: 'busy' })
   await $.tool.call({ tool: 'TaskCreate', subject: 'Test the fix', description: '', activeForm: 'Testing the fix' })
   await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'in_progress' })
@@ -38,9 +39,10 @@ test('steps, tools and waiting reach the panel on every surface', async ($, on) 
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await ui.find({ type: 'Text', text: /Testing the fix/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Test the fix/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Step 1 of 1/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^Team$/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /▸ Workers/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /main agent/ })).toBeDefined()
     await ui.unmount()
   }
 
@@ -58,6 +60,7 @@ test('steps, tools and waiting reach the panel on every surface', async ($, on) 
 test('a labelled helper shows the team', async ($, on) => {
   engine(on)
   await $.session.start(START)
+  await $.turn.start({ text: 'go', turnId: 't' })
   await $.session.state({ status: 'busy' })
   await $.agent.spawn({
     tool_use_id: 't', prompt: 'p', description: 'Verifier: check login', subagentType: 'general-purpose',
@@ -65,8 +68,7 @@ test('a labelled helper shows the team', async ($, on) => {
   })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /▸ Checker/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /1 working · Haiku 5.5/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▸ Workers/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Haiku 5.5 helper/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -74,9 +76,11 @@ test('a failing or refused tool is passed through unchanged', async ($, on) => {
   engine(on)
   on('tool.call', { tool: 'Bash' }, () => ({ deny: 'no' }))
   await $.session.start(START)
+  await $.turn.start({ text: 'go', turnId: 't' })
   expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toBe('no')
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /! Looking through files/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Looking through files/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /did not work/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -109,10 +113,10 @@ test('a short idle gap between helpers does not flash Finished', async ($, on) =
   await clock.advance(100)
   await $.session.state({ status: 'busy' })
   await clock.advance(5_000)
-  expect(await ui.find({ type: 'Text', text: /● Thinking/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /● Working/ })).toBeDefined()
   await $.session.state({ status: 'idle' })
   await clock.advance(1_000)
-  expect(await ui.find({ type: 'Text', text: /● Thinking/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /● Working/ })).toBeUndefined()
   await ui.unmount()
 })
 

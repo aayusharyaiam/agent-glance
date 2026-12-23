@@ -14,8 +14,13 @@
 - A lookup in a plain object matched `constructor` as a role. Use `Object.hasOwn`. Test: "a role is read only from a label".
 - A pane can be open yet hidden behind another tab, so ask `$.ui.panes()` at each drawing instead of keeping a flag.
 
+- 0.1.0 hid the team without helpers, so ordinary sessions never showed the six roles. Test features with ordinary prompts, not only ones written to trigger them.
+- Claude Code leaves out the task list tools on recent models unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. `--allowedTools TaskCreate` also turns them on, which hid this in the first live tests.
+- Claude Code keeps the width a person drags the panel to (`pluginPanes.dockColumns`), and it wins over the width a plugin asks for. Lay out for 24 columns; wrap, never cut.
+
 ## Verification, 2026-12-23
 
 - A separate agent (verifier and judge in one) graded 8 criteria and reported 5 defects. All were fixed and the tests extended. It did not re-grade after the fixes: those were checked by the implementer, with tests and live sessions.
 - Live in a terminal: steps, skill, helpers, permission waits, memory, time and speed at 150 columns; the one-line view and `/glance` at 90 columns.
 - Not tried: the desktop app, VS Code and mobile in real use (drawing is covered by tests only), Windows and macOS.
+- 0.2.0 (tree of six roles): checked by the implementer only, with tests and two live sessions at 28 columns, one with no helpers and one with two.

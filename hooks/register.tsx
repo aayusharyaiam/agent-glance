@@ -2,27 +2,27 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { GlanceSnapshot } from '../types'
-import { hasTeam, rolesOf, teamRows } from './roles'
+import { rolesOf, teamOf } from './roles'
 import {
   begin, elapsed, EMPTY, endActivity, headline, progress, putTask, putTodos,
   setStatus, speedOf, startActivity, timeLeft,
 } from './snapshot'
-import { describeMode, describeTool, describeWait, duration, modelName, rawTool, skillName } from './words'
+import { treeOf } from './tree'
+import { describeMode, describeTool, describeWait, modelName, rawTool, skillName } from './words'
 
 const PANE = 'glance'
 const TITLE = "What's happening"
-const SLOW_MS = 20_000
 const SETTLE_MS = 700
 
 // Change the shape tag when GlanceSnapshot's fields change.
-const snapshot = atom({ plugin: 'agent-glance', key: 'snapshot' } as const, EMPTY, { shape: 'snapshot-1' })
+const snapshot = atom({ plugin: 'agent-glance', key: 'snapshot' } as const, EMPTY, { shape: 'snapshot-3' })
 const clock = atom({ plugin: 'agent-glance', key: 'now' } as const, 0)
 const hasDetails = atom({ plugin: 'agent-glance', key: 'hasDetails' } as const, false)
 const mode = { plugin: 'engine', key: 'mode' } as const
 
-const MARK = { done: '✓', active: '▸', todo: '○', problem: '!' } as const
-const TASK_STATE = { completed: 'done', in_progress: 'active', pending: 'todo' } as const
 const HIDDEN_TOOLS = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TodoWrite', 'ToolSearch'])
+// Helpers and guides have places of their own in the panel.
+const NOT_WORK = new Set(['Agent', 'Task', 'Skill', 'SendMessage', 'ExitPlanMode', 'AskUserQuestion'])
 
 // Helpers and timers submit prompts too; only these come from the person.
 const PERSON: ReadonlySet<string> = new Set(['composer', 'bridge', 'sdk'])
@@ -36,7 +36,7 @@ async function change($: EngineInterface, fn: (s: GlanceSnapshot, at: number) =>
 }
 
 async function openPane($: EngineInterface) {
-  const { isPlaced } = await $.ui.open({ id: PANE, title: TITLE })
+  const { isPlaced } = await $.ui.open({ id: PANE, title: TITLE, columns: 60 })
   return isPlaced
 }
 
@@ -163,7 +163,7 @@ export const register: Register = on => {
     if (isShown) {
       await change($, (s, at) =>
         startActivity(s, {
-          id, startedAt: at, status: 'running',
+          id, startedAt: at, status: 'running', isWork: !NOT_WORK.has(tool),
           text: describeTool(tool, input), raw: rawTool(tool, input),
         }),
       )
@@ -214,7 +214,7 @@ export const register: Register = on => {
         ...s,
         agents: [
           ...s.agents.filter(a => a.id !== id),
-          { id, roles: rolesOf(e.description), label: e.description, model, status: 'running' },
+          { id, roles: rolesOf(e.description, e.subagentType), label: e.description, model, status: 'running', isCredited: false },
         ],
       }))
     }
@@ -230,93 +230,72 @@ export const register: Register = on => {
     const isTechnical = await read($, hasDetails)
     const allowed = describeMode(await $.state.get(mode).then(got => got.value))
     const { done, total, current } = progress(s)
-    const running = s.activity.findLast(a => a.status === 'running')
     const left = timeLeft(s)
     const speed = speedOf(s)
-    const title = headline(s)
     const tone = s.status === 'waiting' ? 'warning' : s.status === 'working' ? 'claude' : undefined
+    const room = e.props.bodyColumns - 2
+    const facts = [s.model, elapsed(s, now), speed === null ? null : `${speed} tokens/s`]
 
-    // Keep the current step in view when the list is long.
-    const at = Math.max(0, s.tasks.findIndex(t => t.status !== 'completed'))
-    const from = Math.max(0, Math.min(at - 2, total - 7))
-    const recent = s.activity.slice(isTechnical ? -8 : -4)
-
-    const row = (label: string, value: string, color?: 'warning') => (
-      <Box flexDirection="row" gap={1}>
-        <Box width={11} flexShrink={0}><Text dimColor>{label}</Text></Box>
-        <Text color={color}>{value}</Text>
+    const detail = (label: string, value: string, color?: 'warning') => (
+      <Box flexDirection="column">
+        <Text dimColor>{label}</Text>
+        <Box paddingLeft={2}><Text color={color}>{value}</Text></Box>
       </Box>
     )
 
     return (
       <Box flexDirection="column" gap={1} paddingX={1}>
-        <Text dimColor>{TITLE}</Text>
         <Box flexDirection="column">
-          <Text bold color={tone}>{s.status === 'idle' ? '' : '● '}{title}</Text>
+          <Text bold color={tone}>{s.status === 'idle' ? '' : '● '}{headline(s)}</Text>
           {s.status === 'waiting' && <Text>{describeWait(s.waitingFor)}</Text>}
-          {s.status === 'working' && running && running.text !== title && (
-            <Text dimColor>{running.text}</Text>
-          )}
-          {s.status === 'working' && running && now - running.startedAt > SLOW_MS && (
-            <Text dimColor>Still going, {duration(now - running.startedAt)} on this</Text>
-          )}
+          {total > 0 && <Text dimColor>{done === total ? `All ${total} steps done` : `Step ${current} of ${total}`}</Text>}
         </Box>
 
-        {total > 0 && (
-          <Box flexDirection="column">
-            <Text bold>{done === total ? `All ${total} steps done` : `Step ${current} of ${total}`}</Text>
-            {from > 0 && <Text dimColor>  {from} earlier</Text>}
-            {s.tasks.slice(from, from + 7).map(t => (
-              <Text dimColor={t.status === 'pending'} color={t.status === 'in_progress' ? 'claude' : undefined}>
-                {MARK[TASK_STATE[t.status]]} {t.title}
-              </Text>
-            ))}
-            {total > from + 7 && <Text dimColor>  {total - from - 7} more</Text>}
-          </Box>
-        )}
-
-        {hasTeam(s) && (
-          <Box flexDirection="column">
-            <Text bold>Team</Text>
-            {teamRows(s).map(r => (
-              <Box flexDirection="row" gap={1}>
-                <Box width={13} flexShrink={0}>
-                  <Text
-                    dimColor={r.state === 'todo'}
-                    color={r.state === 'active' ? 'claude' : r.state === 'problem' ? 'warning' : undefined}
-                  >
-                    {MARK[r.state]} {r.name}
-                  </Text>
-                </Box>
-                <Text dimColor>{r.note}</Text>
+        {s.startedAt !== null && (
+          <Box flexDirection="column" mono>
+            {treeOf(teamOf(s), room).map(line => (
+              <Box flexDirection="row">
+                <Text dimColor>{line.branch}</Text>
+                <Text
+                  bold={line.kind === 'role' && line.state !== 'todo'}
+                  dimColor={line.kind === 'who' || line.state === 'todo'}
+                  color={
+                    line.kind === 'who' ? undefined
+                    : line.state === 'active' ? 'claude'
+                    : line.state === 'problem' ? 'warning'
+                    : line.state === 'done' && line.kind === 'role' ? 'success'
+                    : undefined
+                  }
+                >
+                  {line.mark}{line.text}
+                </Text>
               </Box>
             ))}
           </Box>
         )}
 
-        {recent.length > 0 && (total === 0 || isTechnical) && (
+        <Box flexDirection="column">
+          <Text dimColor>{facts.filter(fact => fact !== null).join(' · ')}</Text>
+          {left !== null && <Text dimColor>Time left: {left}, a guess</Text>}
+          {allowed.isRisky && <Text color="warning">{allowed.text}</Text>}
+        </Box>
+
+        {isTechnical && (
           <Box flexDirection="column">
-            <Text bold>{isTechnical ? 'Technical details' : 'Just now'}</Text>
-            {recent.map(a => (
-              <Text dimColor={a.status === 'done'} color={a.status === 'failed' ? 'warning' : undefined} wrap="truncate-end">
-                {a.status === 'done' ? '✓' : a.status === 'failed' ? '!' : '▸'} {isTechnical ? a.raw : a.text}
-              </Text>
+            {detail('Permission', allowed.text, allowed.isRisky ? 'warning' : undefined)}
+            {s.skills.length > 0 && detail('Guides followed', s.skills.join(', '))}
+            {s.activity.length > 0 && <Text dimColor>Latest commands</Text>}
+            {s.activity.slice(-6).map(a => (
+              <Box paddingLeft={2}>
+                <Text color={a.status === 'failed' ? 'warning' : undefined}>• {a.raw}</Text>
+              </Box>
             ))}
           </Box>
         )}
 
-        <Box flexDirection="column">
-          {s.skills.length > 0 && row('Following', s.skills.slice(-3).join(', '))}
-          {row('Permission', allowed.text, allowed.isRisky ? 'warning' : undefined)}
-          {s.model !== null && row('AI model', s.model)}
-          {s.startedAt !== null && row('Time', elapsed(s, now) ?? '')}
-          {left !== null && row('Time left', `${left} (a guess)`)}
-          {speed !== null && row('Speed', `about ${speed} tokens a second`)}
-        </Box>
-
         <Button
           key="details"
-          label={isTechnical ? 'Hide technical details' : 'Show technical details'}
+          label={isTechnical ? 'Hide details' : 'Show details'}
           onPress={() => update($, hasDetails, is => !is)}
         />
       </Box>
@@ -339,10 +318,12 @@ export const register: Register = on => {
       elapsed(s, now),
       s.model,
     ].filter(part => part !== null)
+    // Leave the last parts out, rather than cutting one short.
+    while (parts.length > 1 && parts.join('  ·  ').length + 2 > e.props.bodyColumns) parts.pop()
 
     return (
       <Box>
-        <Text color={s.status === 'waiting' ? 'warning' : undefined} wrap="truncate-end">
+        <Text color={s.status === 'waiting' ? 'warning' : undefined}>
           ● {parts.join('  ·  ')}
         </Text>
       </Box>

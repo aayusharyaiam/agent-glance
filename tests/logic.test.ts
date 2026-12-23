@@ -1,15 +1,17 @@
 import { expect, test } from 'claude-code/testing'
 
-import { hasTeam, rolesOf, teamRows } from '../hooks/roles'
+import { rolesOf, teamOf } from '../hooks/roles'
 import {
   begin, EMPTY, headline, putTask, putTodos, setStatus, speedOf, timeLeft,
 } from '../hooks/snapshot'
+import { treeOf } from '../hooks/tree'
 import { describeMode, describeTool, duration, modelName, rawTool, skillName } from '../hooks/words'
 import type { GlanceAgent, GlanceSnapshot } from '../types'
 
 const helper = (id: string, roles: GlanceAgent['roles'], status: GlanceAgent['status']): GlanceAgent =>
-  ({ id, roles, status, label: id, model: 'Haiku 5.5' })
-const noteOf = (s: GlanceSnapshot, name: string) => teamRows(s).find(r => r.name === name)?.note
+  ({ id, roles, status, label: id, model: 'Haiku 5.5', isCredited: false })
+const tasksOf = (s: GlanceSnapshot, name: string) =>
+  teamOf(s).find(r => r.name === name)?.tasks.map(t => [t.text, t.who].filter(Boolean).join(' / '))
 
 test('tool calls read as plain words', () => {
   expect(describeTool('Bash', { command: 'npm test' })).toBe('Running tests to check the work')
@@ -42,31 +44,37 @@ test('only the mode that never asks is marked risky', () => {
   expect(describeMode('bypassPermissions').isRisky).toBe(true)
 })
 
-test('a role is read only from a label', () => {
+test('a role is read from a label or a plain request to check', () => {
   expect(rolesOf('Verifier: check login')).toEqual(['verifier'])
   expect(rolesOf('Verifier + Judge: check login')).toEqual(['verifier', 'judge'])
   expect(rolesOf('verifier and judge: check')).toEqual(['verifier', 'judge'])
   expect(rolesOf('Worker: build form')).toEqual(['worker'])
-  // Mentions, unknown labels and no label are workers: never a claimed check.
-  expect(rolesOf('Verify the login page')).toEqual(['worker'])
+  // With no label, the job itself says it.
+  expect(rolesOf('Review the login fix')).toEqual(['verifier'])
+  expect(rolesOf('Verify the login page')).toEqual(['verifier'])
+  expect(rolesOf('Grade the result')).toEqual(['judge'])
+  expect(rolesOf('Look at login', 'code-reviewer')).toEqual(['verifier'])
+  // A mention, an unknown label or looking something up is not a check.
+  expect(rolesOf('Add a review page')).toEqual(['worker'])
+  expect(rolesOf('Check what Codex supports', 'Explore')).toEqual(['worker'])
   expect(rolesOf('Fix: verifier crash')).toEqual(['worker'])
   expect(rolesOf('')).toEqual(['worker'])
   expect(rolesOf('Constructor: build the class')).toEqual(['worker'])
 })
 
 test('the team never claims a check that did not run', () => {
-  const s: GlanceSnapshot = { ...EMPTY, status: 'idle', ended: 'answer', agents: [helper('a', ['worker'], 'done')] }
-  expect(hasTeam(EMPTY)).toBe(false)
-  expect(hasTeam(s)).toBe(true)
-  expect(noteOf(s, 'Checker')).toBe('no separate check ran')
-  expect(noteOf(s, 'Judge')).toBe('no separate judge ran')
-  expect(noteOf(s, 'Your review')).toBe('ready for you')
+  const s: GlanceSnapshot = { ...EMPTY, status: 'idle', ended: 'answer', startedAt: 0, agents: [helper('a', ['worker'], 'done')] }
+  expect(tasksOf(s, 'Checker')).toEqual(['No separate check ran'])
+  expect(tasksOf(s, 'Judge')).toEqual(['No separate judge ran'])
+  expect(tasksOf(s, 'Your review')).toEqual(['Ready for you'])
 
-  const both = { ...s, agents: [helper('v', ['verifier', 'judge'], 'done')] }
-  expect(noteOf(both, 'Judge')).toBe('1 finished · same helper as Checker')
+  // A finished check may have found problems, so it points at the report.
+  const both = { ...s, agents: [helper('check it', ['verifier', 'judge'], 'done')] }
+  expect(tasksOf(both, 'Checker')).toEqual(['check it / Haiku 5.5 helper, report is in'])
+  expect(tasksOf(both, 'Judge')).toEqual(['Same helper as Checker'])
   const stopped = { ...s, ended: 'stopped' as const, agents: [helper('v', ['verifier'], 'failed')] }
-  expect(noteOf(stopped, 'Checker')).toBe('1 of 1 stopped early')
-  expect(noteOf(stopped, 'Your review')).toBe('not yet')
+  expect(tasksOf(stopped, 'Checker')).toEqual(['v / Haiku 5.5 helper, stopped early'])
+  expect(tasksOf(stopped, 'Your review')).toEqual(['Not yet'])
 })
 
 test('time left needs two finished steps and is always a range', () => {
@@ -116,7 +124,7 @@ test('speed is left out when there is too little to measure', () => {
 test('an interrupted session leaves nothing running', () => {
   const s = setStatus({
     ...EMPTY, status: 'working', agents: [helper('a', ['worker'], 'running')],
-    activity: [{ id: '1', text: 'x', raw: 'x', startedAt: 0, status: 'running' }],
+    activity: [{ id: '1', text: 'x', raw: 'x', startedAt: 0, status: 'running', isWork: true }],
   }, 'idle', null, 1)
   expect(s.agents[0]?.status).toBe('failed')
   expect(s.activity[0]?.status).toBe('failed')
@@ -136,4 +144,80 @@ test('time away between requests is not counted as work', () => {
   s = setStatus(s, 'busy', null, 3_600_000)
   s = putTask(s, '1', { status: 'completed' }, 3_610_000)
   expect(s.stepTimes).toEqual([20_000])
+})
+
+test('with no helpers the six roles show, and the main agent is named', () => {
+  let s: GlanceSnapshot = { ...EMPTY, status: 'working', startedAt: 0 }
+  for (const id of ['1', '2', '3']) s = putTask(s, id, { title: `step ${id}` }, 0)
+  s = putTask(s, '1', { status: 'in_progress' }, 0)
+  s = putTask(s, '1', { status: 'completed' }, 1)
+  s = putTask(s, '2', { status: 'in_progress' }, 1)
+  expect(teamOf(s).map(r => r.name)).toEqual(['Planner', 'Workers', 'Checker', 'Judge', 'Your review', 'Memory'])
+  expect(teamOf(s)[1]?.tasks).toEqual([
+    { state: 'done', text: 'step 1', who: 'main agent' },
+    { state: 'active', text: 'step 2', who: 'main agent' },
+    { state: 'todo', text: 'step 3', who: null },
+  ])
+})
+
+test('with no step list the main agent shows its latest work', () => {
+  const one = { raw: '', startedAt: 0, status: 'done' as const }
+  const s: GlanceSnapshot = {
+    ...EMPTY, status: 'working', startedAt: 0,
+    activity: [
+      { ...one, id: '1', text: 'Reading a.ts', isWork: true },
+      { ...one, id: '2', text: 'Handing work to a helper', isWork: false },
+    ],
+  }
+  expect(tasksOf(s, 'Workers')).toEqual(['Reading a.ts / main agent'])
+})
+
+test('a step names its helper once, under the role that did it', () => {
+  let s: GlanceSnapshot = {
+    ...EMPTY, status: 'working', startedAt: 0,
+    agents: [helper('fix login', ['worker'], 'done'), helper('review the fix', ['verifier'], 'running')],
+  }
+  s = putTask(s, '1', { title: 'Fix login', status: 'in_progress' }, 0)
+  s = putTask(s, '1', { status: 'completed' }, 1)
+  s = putTask(s, '2', { title: 'Get a check', status: 'in_progress' }, 1)
+  expect(tasksOf(s, 'Workers')).toEqual(['Fix login / Haiku 5.5 helper'])
+  expect(tasksOf(s, 'Checker')).toEqual(['Get a check / Haiku 5.5 helper'])
+  // Renaming a finished step keeps who did it.
+  expect(putTask(s, '1', { title: 'new', status: 'completed' }, 2).tasks[0]?.by?.who).toBe('Haiku 5.5 helper')
+})
+
+test('steps done side by side each name their own helper', () => {
+  let s: GlanceSnapshot = {
+    ...EMPTY, status: 'working', startedAt: 0,
+    agents: [helper('build the form', ['worker'], 'done'), helper('review the tests', ['verifier'], 'done')],
+  }
+  s = putTask(s, '1', { title: 'Check the tests', status: 'in_progress' }, 0)
+  s = putTask(s, '2', { title: 'Make the form', status: 'in_progress' }, 0)
+  s = putTask(s, '1', { status: 'completed' }, 1)
+  s = putTask(s, '2', { status: 'completed' }, 1)
+  expect(s.tasks.map(t => t.by?.roles)).toEqual([['verifier'], ['worker']])
+})
+
+test('an unfinished step is not shown as done when the agent stops', () => {
+  const s: GlanceSnapshot = {
+    ...putTask({ ...EMPTY, startedAt: 0 }, '1', { title: 'a', status: 'in_progress' }, 0), ended: 'answer',
+  }
+  expect(tasksOf(s, 'Workers')).toEqual(['a / not finished'])
+  expect(teamOf(s)[1]?.state).toBe('problem')
+})
+
+test('the tree wraps long text and never cuts it', () => {
+  const words = 'Read the source files and run the whole test suite again, then /a/very/long/path/that/has/no/spaces/at/all.ts 日本語のテスト'
+  const roles = [
+    { name: 'Workers', state: 'active' as const, tasks: [{ state: 'active' as const, text: words, who: 'main agent' }, { state: 'todo' as const, text: 'b', who: null }] },
+    { name: 'Memory', state: 'todo' as const, tasks: [{ state: 'todo' as const, text: 'Not yet', who: null }] },
+  ]
+  for (const room of [22, 26, 40, 80]) {
+    const lines = treeOf(roles, room)
+    expect(lines.every(l => (l.branch + l.mark + l.text).length <= room)).toBe(true)
+    expect(lines.some(l => l.text.includes('…'))).toBe(false)
+    const shown = lines.filter(l => l.kind === 'task' && l.state === 'active').map(l => l.text).join('')
+    expect(shown.replace(/\s/g, '')).toBe(words.replace(/\s/g, ''))
+  }
+  expect(treeOf(roles, 40).slice(-4).map(l => l.branch + l.mark + l.text)).toEqual(['│  │    main agent', '│  └─ ○ b', '└─ ○ Memory', '   └─ Not yet'])
 })

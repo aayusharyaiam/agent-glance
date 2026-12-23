@@ -1,4 +1,5 @@
 import type { GlanceActivity, GlanceSnapshot, GlanceTask } from '../types'
+import { creditFor } from './roles'
 import { duration, oneLine } from './words'
 
 const KEPT_ACTIVITY = 40
@@ -68,16 +69,20 @@ export const putTask = (
   if (change.status === 'deleted') return { ...s, tasks: s.tasks.filter(t => t.id !== id) }
   const old = s.tasks.find(t => t.id === id)
   const status = change.status ?? old?.status ?? 'pending'
-  const title = oneLine(change.title ?? old?.title ?? 'A step')
+  const title = oneLine(change.title ?? old?.title ?? 'A step', 200)
+  const isDone = status === 'completed'
+  const credit = isDone && old?.status !== 'completed' ? creditFor(s, title, true) : null
   const task: GlanceTask = {
     id, title, status,
-    doing: oneLine(change.doing ?? old?.doing ?? title),
+    doing: oneLine(change.doing ?? old?.doing ?? title, 200),
     startedAt: status === 'in_progress' ? (old?.startedAt ?? at) : null,
+    by: isDone ? (credit ? { roles: credit.roles, who: credit.who } : (old?.by ?? null)) : null,
   }
-  const hasJustEnded = status === 'completed' && old?.startedAt != null
+  const hasJustEnded = isDone && old?.startedAt != null
   return {
     ...s,
     tasks: old ? s.tasks.map(t => (t.id === id ? task : t)) : [...s.tasks, task],
+    agents: credit ? s.agents.map(a => (credit.ids.includes(a.id) ? { ...a, isCredited: true } : a)) : s.agents,
     stepTimes: hasJustEnded ? [...s.stepTimes, Math.max(0, at - old.startedAt!)] : s.stepTimes,
   }
 }
@@ -136,6 +141,5 @@ export const headline = (s: GlanceSnapshot): string => {
     const isAllDone = s.tasks.every(t => t.status === 'completed')
     return isAllDone ? 'Finished, ready for you' : 'Your turn, some steps are still open'
   }
-  const step = s.tasks.find(t => t.status === 'in_progress')
-  return step?.doing ?? s.activity.findLast(a => a.status === 'running')?.text ?? 'Thinking'
+  return 'Working'
 }

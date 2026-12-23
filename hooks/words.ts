@@ -11,7 +11,7 @@ const fileName = (path: unknown): string =>
 const host = (url: unknown): string =>
   /^[a-z]+:\/\/(?:[^/@]*@)?([^/:?#]+)/i.exec(text(url))?.[1] ?? 'a web page'
 
-export const oneLine = (value: string, max = 80): string => {
+export const oneLine = (value: string, max = 200): string => {
   const flat = value.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim()
   const letters = [...flat]
   return letters.length > max ? `${letters.slice(0, max - 1).join('')}…` : flat
@@ -38,24 +38,24 @@ export const describeTool = (tool: string, input: Input): string => {
       return COMMANDS.find(([rule]) => rule.test(command))?.[1] ?? 'Running a command'
     }
     case 'Read':
-      return `Reading ${oneLine(fileName(input.file_path), 40)}`
+      return `Reading ${oneLine(fileName(input.file_path))}`
     case 'Edit':
     case 'MultiEdit':
-      return `Editing ${oneLine(fileName(input.file_path), 40)}`
+      return `Editing ${oneLine(fileName(input.file_path))}`
     case 'NotebookEdit':
-      return `Editing ${oneLine(fileName(input.notebook_path), 40)}`
+      return `Editing ${oneLine(fileName(input.notebook_path))}`
     case 'Write':
-      return `Writing ${oneLine(fileName(input.file_path), 40)}`
+      return `Writing ${oneLine(fileName(input.file_path))}`
     case 'Grep':
     case 'Glob':
       return 'Searching the files'
     case 'WebSearch':
-      return `Searching the web for “${oneLine(text(input.query), 40)}”`
+      return `Searching the web for “${oneLine(text(input.query))}”`
     case 'WebFetch':
       return `Reading ${host(input.url)}`
     case 'Agent':
     case 'Task':
-      return `Handing work to a helper: ${oneLine(text(input.description), 50)}`
+      return `Handing work to a helper: ${oneLine(text(input.description))}`
     case 'Skill':
       return `Opening a guide: ${skillName(text(input.skill))}`
     case 'AskUserQuestion':
@@ -74,7 +74,7 @@ export const rawTool = (tool: string, input: Input): string => {
   const subject =
     input.command ?? input.file_path ?? input.notebook_path ?? input.pattern ??
     input.url ?? input.query ?? input.skill ?? input.description
-  return oneLine(subject === undefined ? tool : `${tool}: ${text(subject)}`, 160)
+  return oneLine(subject === undefined ? tool : `${tool}: ${text(subject)}`, 300)
 }
 
 export const skillName = (skill: string): string => {

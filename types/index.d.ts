@@ -4,17 +4,24 @@ export type GlanceTask = {
   doing: string
   status: 'pending' | 'in_progress' | 'completed'
   startedAt: number | null
+  /** Who finished it; null until it is finished. */
+  by: GlanceCredit | null
 }
 
 export type GlanceActivity = {
   id: string
   text: string
   raw: string
+  /** False for calls that only manage helpers or guides, which show elsewhere. */
+  isWork: boolean
   startedAt: number
   status: 'running' | 'done' | 'failed'
 }
 
 export type GlanceRole = 'worker' | 'verifier' | 'judge'
+
+/** The roles a step belongs to, and who did it, as shown. */
+export type GlanceCredit = { roles: GlanceRole[]; who: string }
 
 export type GlanceAgent = {
   id: string
@@ -22,6 +29,8 @@ export type GlanceAgent = {
   label: string
   model: string
   status: 'running' | 'done' | 'failed'
+  /** True once a finished step has named this helper. */
+  isCredited: boolean
 }
 
 export type GlanceSnapshot = {

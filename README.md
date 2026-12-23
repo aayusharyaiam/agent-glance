@@ -6,7 +6,7 @@ No second screen, no background app. It is a Claude Code plugin.
 
 <p align="center">
   <a href="docs/media/agent-glance-promo.mp4"><img src="docs/media/agent-glance-preview.webp" width="320" alt="Preview of the Agent Glance video: the panel follows an agent through five steps and a team of helpers"></a><br>
-  <a href="docs/media/agent-glance-promo.mp4"><b>▶ Watch the video with sound (38 seconds)</b></a>
+  <a href="docs/media/agent-glance-promo.mp4"><b>▶ Watch the video with sound (36 seconds)</b></a>
 </p>
 
 ## Install
@@ -27,41 +27,47 @@ The panel opens by itself in new sessions when the terminal is wide enough. Type
 
 ## What it shows
 
-<img src="docs/media/panel.png" width="560" alt="The panel during a real session: step 4 of 5, the team, the guide being followed, permission, model, time and speed">
+<img src="docs/media/panel.png" width="620" alt="The panel in a real session: on the left the Checker is reviewing the fix, on the right all four steps are done and it is ready for your review">
 
-| Line | What it means |
+The six roles as a tree, with the tasks under the role that does them, and **who** did each one: the main agent, or a helper and its model.
+
+| Mark | Meaning |
 | --- | --- |
-| **Headline** | What is happening now. It turns into **Needs you** when the agent is waiting for your permission or an answer. |
-| **Step 4 of 5** | The agent's own task list. If it made none, you see its recent activity instead, and no progress is claimed. |
-| **Team** | The helpers at work, shown only when there are some. |
-| **Following** | The skills (guides) the agent opened. |
-| **Permission** | What it may do without asking you. The mode that never asks is shown as a warning. |
-| **AI model** | Which model is answering. |
-| **Time**, **Time left** | Time so far, and a rough guess of what is left. Time left appears after two finished steps; waiting and idle time are left out. |
-| **Speed** | Average tokens a second for this request, including the wait for the model to start. |
+| ✓ | finished |
+| ▸ | happening now |
+| ○ | not started |
+| ! | stopped early, or did not work |
 
-**Show technical details** switches the activity list to the real commands and file paths.
+The headline turns into **Needs you** when the agent waits for your permission or an answer. Under the tree are the AI model, the time so far, the average speed for this request and, after two finished steps, a rough guess of the time left.
 
-## The team view and agent-workflow
+**Show details** adds what the agent may do without asking, the guides (skills) it followed, and the real commands.
 
-The six roles come from [**agent-workflow**](https://github.com/aayusharyaiam/agent-workflow), a set of rules that gets AI agents working like a team. Agent Glance shows that team live: Planner, Workers, Checker, Judge, Your review and Memory. You do not need agent-workflow to use the panel.
+## Turn on the task list (recommended)
 
-The agent names a helper's role at the start of its description:
+Newer Claude Code versions leave out the agent's task list on recent models. Without it, the panel shows the main agent's latest work instead of planned steps. To get the full list of tasks, add this to `~/.claude/settings.json` and start a new session:
 
-| Description | Shown as |
-| --- | --- |
-| `Worker: build the form` | Workers |
-| `Verifier: check the login flow` | Checker |
-| `Verifier + Judge: check the login flow` | Checker and Judge, marked as the same helper |
-| anything else | Workers |
-
-To get these labels, add this line to your `CLAUDE.md`:
-
-```
-Start every subagent description with its role: "Worker: …", "Verifier: …" or "Judge: …".
+```json
+{ "env": { "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1" } }
 ```
 
-If no separate check ran, the panel says **no separate check ran**. "Finished" next to a role means that helper finished, not that it approved the work.
+## The six roles and agent-workflow
+
+The roles come from [**agent-workflow**](https://github.com/aayusharyaiam/agent-workflow), a set of rules that gets AI agents working like a team. You do not need it to use the panel.
+
+| Role | What puts a task there |
+| --- | --- |
+| **Planner** | The main agent's step list |
+| **Workers** | Everything that is not a check: the main agent's steps, and helpers |
+| **Checker** | A separate helper asked to verify, review, validate or audit |
+| **Judge** | A separate helper asked to judge, grade or evaluate |
+| **Your review** | The agent has finished and it is your turn |
+| **Memory** | The agent saved something to a `MEMORY.md` |
+
+A helper's explicit role label takes priority, such as `Verifier: check the login flow` or `Verifier + Judge: check the login flow`. Without a label, the panel can identify a Checker or Judge from the helper type or a direct request to review, verify, audit, judge, grade or evaluate. Other helpers are Workers.
+
+The panel names the helper or main agent credited with each step. Claude Code does not say which helper did which step, so the panel works it out: a step goes to helpers that finished since the step before it. With several steps open at once, it matches words in the descriptions.
+
+If no separate check ran, the panel says **No separate check ran**. "Report is in" means the check ended, not that it passed: read what it found.
 
 ## Privacy
 
@@ -72,7 +78,7 @@ The plugin only watches. It does not block or change anything the agent does, ma
 - **Claude Code only.** Other agent tools are not supported.
 - **Narrow windows.** Without room for the panel, one line above the prompt shows the headline, step, time and model. Claude Code hides that line while its own permission question is open. `/glance` still opens the panel, in a shorter form.
 - **Time left is a guess.** It is always a rough range. Time spent waiting for you or while idle is left out.
-- **Tested on Linux, in the terminal, with Claude Code 2.1.357.** Automated tests cover drawing for the desktop app, VS Code and mobile, but nobody has tried those by hand yet, nor Windows or macOS.
+- **Tested on Linux, in the terminal, with Claude Code 2.1.357.** Automated tests cover drawing for the desktop app, VS Code and mobile, but nobody has tried those by hand yet, nor Windows or macOS. Version 0.2.0 was also checked in two live sessions at 28 columns: one with no helpers and one with two.
 
 ## Development
 
@@ -82,7 +88,7 @@ claude plugin validate .
 claude plugin test .
 ```
 
-`hooks/register.tsx` listens to Claude Code's events and draws. `hooks/words.ts`, `hooks/roles.ts` and `hooks/snapshot.ts` hold the wording, roles and progress rules. Design notes are in [`docs/superpowers/specs`](docs/superpowers/specs/2026-12-23-agent-glance-design.md).
+`hooks/register.tsx` listens to Claude Code's events and draws. `hooks/words.ts`, `hooks/roles.ts` and `hooks/snapshot.ts` hold the wording, roles and progress rules, and `hooks/tree.ts` lays out the tree. Design notes are in [`docs/superpowers/specs`](docs/superpowers/specs/2026-12-23-agent-glance-design.md).
 
 ## License
 
