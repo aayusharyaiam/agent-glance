@@ -1,0 +1,11 @@
+{
+  "name": "agent-glance",
+  "version": "0.1.0",
+  "description": "A live panel inside Claude Code that says, in plain words, what your AI agent is doing.",
+  "author": { "name": "Aayush Arya", "url": "https://github.com/aayusharyaiam" },
+  "homepage": "https://github.com/aayusharyaiam/agent-glance",
+  "repository": "https://github.com/aayusharyaiam/agent-glance",
+  "license": "MIT",
+  "keywords": ["panel", "progress", "agents", "workflow", "accessibility"],
+  "types": "./types/index.d.ts"
+}

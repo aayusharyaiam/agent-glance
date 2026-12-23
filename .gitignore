@@ -1,0 +1,17 @@
+node_modules/
+.venv/
+__pycache__/
+graphify-out/
+.env
+.env.*
+!.env.example
+
+# Notes for AI tools on one machine; they point at local paths
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/.cursor/
+/.github/copilot-instructions.md
+
+# Written by Claude Code when it loads the plugin
+.claude-plugin/types/

@@ -1,0 +1,14 @@
+{
+  "name": "agent-glance",
+  "description": "A plain-words progress panel for Claude Code.",
+  "owner": {
+    "name": "Aayush Arya"
+  },
+  "plugins": [
+    {
+      "name": "agent-glance",
+      "source": "./",
+      "description": "A live panel inside Claude Code that says, in plain words, what your AI agent is doing."
+    }
+  ]
+}
