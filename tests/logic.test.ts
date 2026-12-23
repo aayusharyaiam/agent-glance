@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
-import { rolesOf, teamOf } from '../hooks/roles'
+import { rolesOf, teamOf } from '../core/roles'
 import {
   begin, EMPTY, headline, putTask, putTodos, setStatus, speedOf, timeLeft,
-} from '../hooks/snapshot'
-import { treeOf } from '../hooks/tree'
-import { describeMode, describeTool, duration, modelName, rawTool, skillName } from '../hooks/words'
+} from '../core/snapshot'
+import { treeOf } from '../core/tree'
+import { describeMode, describeTool, duration, modelName, rawTool, skillName } from '../core/words'
 import type { GlanceAgent, GlanceSnapshot } from '../types'
 
 const helper = (id: string, roles: GlanceAgent['roles'], status: GlanceAgent['status']): GlanceAgent =>

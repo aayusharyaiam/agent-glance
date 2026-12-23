@@ -2,13 +2,13 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { GlanceSnapshot } from '../types'
-import { rolesOf, teamOf } from './roles'
+import { rolesOf, teamOf } from '../core/roles'
 import {
   begin, elapsed, EMPTY, endActivity, headline, progress, putTask, putTodos,
   setStatus, speedOf, startActivity, timeLeft,
-} from './snapshot'
-import { treeOf } from './tree'
-import { describeMode, describeTool, describeWait, modelName, rawTool, skillName } from './words'
+} from '../core/snapshot'
+import { treeOf } from '../core/tree'
+import { describeMode, describeTool, describeWait, modelName, rawTool, skillName } from '../core/words'
 
 const PANE = 'glance'
 const TITLE = "What's happening"

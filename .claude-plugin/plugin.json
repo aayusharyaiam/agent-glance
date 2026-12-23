@@ -1,6 +1,6 @@
 {
   "name": "agent-glance",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A live panel inside Claude Code that says, in plain words, what your AI agent is doing.",
   "author": { "name": "Aayush Arya", "url": "https://github.com/aayusharyaiam" },
   "homepage": "https://github.com/aayusharyaiam/agent-glance",

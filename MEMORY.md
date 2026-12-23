@@ -1,6 +1,6 @@
 # Project memory
 
-- **Shape:** `hooks/register.tsx` listens and draws; `words.ts`, `roles.ts` and `snapshot.ts` are pure. Design: `docs/superpowers/specs/2026-12-23-agent-glance-design.md`.
+- **Shape:** one repository, an adapter per tool. Claude Code: `hooks/register.tsx`. OpenCode: `opencode/tui.tsx` and `opencode/adapter.ts`. Shared rules in `core/`; `words.ts`, `roles.ts` and `snapshot.ts` are pure. Design: `docs/superpowers/specs/2026-12-23-agent-glance-design.md`.
 - **Checks:** `claude plugin validate .` and `claude plugin test .`. Built and checked on Claude Code 2.1.357.
 - **README worker:** Codex with `gpt-6-luna`, through `ai-workflow commit`.
 - **Video source:** `~/Working-ly/promo-videos/agent-glance`, built by `common/glance_footage.py` and `common/glance.py` from a recorded live session.
@@ -18,9 +18,14 @@
 - Claude Code leaves out the task list tools on recent models unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. `--allowedTools TaskCreate` also turns them on, which hid this in the first live tests.
 - Claude Code keeps the width a person drags the panel to (`pluginPanes.dockColumns`), and it wins over the width a plugin asks for. Lay out for 24 columns; wrap, never cut.
 
+- OpenCode 2.6 has no to-do tool. Agents write a Markdown checklist in replies, so `checklistOf` reads that. Its `execute` tool wraps other tools: read `metadata.toolCalls`.
+- OpenCode messages are replayed in order, because a step must name the helpers that had finished by then, not by now.
+- Next: Codex terminal footer (needs hooks, a small MCP server and a local file), then the desktop apps.
+
 ## Verification, 2026-12-23
 
 - A separate agent (verifier and judge in one) graded 8 criteria and reported 5 defects. All were fixed and the tests extended. It did not re-grade after the fixes: those were checked by the implementer, with tests and live sessions.
 - Live in a terminal: steps, skill, helpers, permission waits, memory, time and speed at 150 columns; the one-line view and `/glance` at 90 columns.
 - Not tried: the desktop app, VS Code and mobile in real use (drawing is covered by tests only), Windows and macOS.
 - 0.2.0 (tree of six roles): checked by the implementer only, with tests and two live sessions at 28 columns, one with no helpers and one with two.
+- 0.3.0 (OpenCode 2.6.6 terminal): checked by the implementer only, with 39 tests and live sessions with a free model: helpers and steps at 150 columns, `/glance` at 92.

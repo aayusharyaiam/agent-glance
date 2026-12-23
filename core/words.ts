@@ -84,7 +84,7 @@ export const skillName = (skill: string): string => {
 
 export const modelName = (id: string): string => {
   const known = /(fable|opus|sonnet|haiku)(?:-(\d{1,2})(?:-(\d{1,2}))?(?!\d))?/i.exec(id)
-  if (!known) return oneLine(id, 30)
+  if (!known) return oneLine(id)
   const name = known[1]!.charAt(0).toUpperCase() + known[1]!.slice(1).toLowerCase()
   return [name, [known[2], known[3]].filter(Boolean).join('.')].filter(Boolean).join(' ')
 }
