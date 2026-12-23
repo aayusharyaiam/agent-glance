@@ -89,6 +89,13 @@ Newer Claude Code versions leave out the agent's task list on recent models. Wit
 
 The roles come from [**agent-workflow**](https://github.com/aayusharyaiam/agent-workflow), a set of rules that gets AI agents working like a team. You do not need it to use the panel.
 
+<p align="center">
+  <a href="docs/media/agent-trio.mp4"><img src="docs/media/agent-trio-preview.webp" width="280" alt="Preview: Agent Workflow's six roles, then Agent Glance showing them at work"></a><br>
+  <a href="docs/media/agent-trio.mp4"><b>▶ See them work together (39 seconds)</b></a>
+</p>
+
+Stepping away from the screen? [**Nudgepet**](https://github.com/aayusharyaiam/Nudgepet) is a desktop pet that calls you when your agent needs you.
+
 | Role | What puts a task there |
 | --- | --- |
 | **Planner** | The main agent's step list |
