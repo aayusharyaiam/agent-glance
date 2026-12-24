@@ -91,6 +91,7 @@ var NAMES = {
 };
 var LABEL = /^\s*([a-z]+(?:\s*(?:\+|&|\/|,|and)\s*[a-z]+)*)\s*:\s*/i;
 var CHECKS = /^(re-?)?(verify|review|audit|double-check)\b/i;
+var CHECK_JOB = /^(security|code|independent|implementation|regression|accessibility|performance) (review|audit|verification)(?:$|\s+(?:of|for)\b|\s*:)/i;
 var JUDGES = /^(judge|grade|evaluate)\b/i;
 var CHECKER = /^([\w.:]+ )?(reviewer|verifier|checker|auditor)$/i;
 var JUDGE = /^([\w.:]+ )?(judge|grader)$/i;
@@ -99,7 +100,7 @@ var spaced = (name) => name.replace(/[_-]+/g, " ").trim();
 var jobRole = (job) => {
   const words = /^(re|double)-/i.test(job) ? job.trim() : spaced(job);
   if (WORK.test(words)) return null;
-  if (CHECKS.test(words) || CHECKER.test(words)) return "verifier";
+  if (CHECKS.test(words) || CHECKER.test(words) || CHECK_JOB.test(words)) return "verifier";
   return JUDGES.test(words) || JUDGE.test(words) ? "judge" : null;
 };
 var labelled = (description) => {
@@ -206,8 +207,8 @@ var teamOf = (s) => {
       tasks: [note(steps ? `${steps} step${steps === 1 ? "" : "s"} planned` : "No step list")]
     },
     role("Workers", work.worker, isOver ? "No work was needed" : "Not started"),
-    role("Checker", checks(work.verifier), isOver ? "No separate check ran" : "Not started"),
-    role("Judge", checks(work.judge), isOver ? "No separate judge ran" : "Not started"),
+    role("Checker", checks(work.verifier), isOver ? "No separate check detected" : "Not started"),
+    role("Judge", checks(work.judge), isOver ? "No separate judge detected" : "Not started"),
     { name: "Your review", state: isReady ? "active" : "todo", tasks: [note(isReady ? "Ready for you" : "Not yet")] },
     {
       name: "Memory",
@@ -476,7 +477,7 @@ var footerOf = (s, now) => {
   const isUnchecked = s.status === "idle" && !s.agents.some((a) => a.roles.includes("verifier"));
   const words = last.map((task) => `${MARK[task.state]} ${brief(task.text)} (${brief(task.who ?? "")})`);
   if (shown.length > 1) words.push(`${shown.length - 1} more under way`);
-  if (isUnchecked) words.push("No separate check ran");
+  if (isUnchecked) words.push("No separate check detected");
   return {
     type: "col",
     props: { gap: 0 },

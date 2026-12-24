@@ -51,6 +51,17 @@ test('a role is read from a label or a plain request to check', () => {
   expect(rolesOf('Worker: build form')).toEqual(['worker'])
   // With no label, the job itself says it.
   expect(rolesOf('Review the login fix')).toEqual(['verifier'])
+  expect(rolesOf('Security review of the login', 'general-purpose')).toEqual(['verifier'])
+  for (const job of ['Code review', 'Independent verification of the fix', 'Accessibility audit of the page']) {
+    expect(rolesOf(job, 'general-purpose')).toEqual(['verifier'])
+  }
+  for (const job of ['Security review page', 'Security audit log', 'Security review of the login and fix bugs', 'Email verification']) {
+    expect(rolesOf(job, 'general-purpose')).toEqual(['worker'])
+  }
+  expect(rolesOf('Worker: Security review of the login', 'code-reviewer')).toEqual(['worker'])
+  expect(rolesOf('Fix review comments', 'general-purpose')).toEqual(['worker'])
+  expect(rolesOf('Review and fix the bug', 'general-purpose')).toEqual(['worker'])
+  expect(rolesOf('Add a review page', 'general-purpose')).toEqual(['worker'])
   expect(rolesOf('Verify the login page')).toEqual(['verifier'])
   expect(rolesOf('Grade the result')).toEqual(['judge'])
   expect(rolesOf('Look at login', 'code-reviewer')).toEqual(['verifier'])
@@ -67,11 +78,15 @@ test('a role is read from a label or a plain request to check', () => {
   expect(rolesOf('Constructor: build the class')).toEqual(['worker'])
 })
 
-test('the team never claims a check that did not run', () => {
+test('the team distinguishes detected checks from passing results', () => {
   const s: GlanceSnapshot = { ...EMPTY, status: 'idle', ended: 'answer', startedAt: 0, agents: [helper('a', ['worker'], 'done')] }
-  expect(tasksOf(s, 'Checker')).toEqual(['No separate check ran'])
-  expect(tasksOf(s, 'Judge')).toEqual(['No separate judge ran'])
+  expect(tasksOf(s, 'Checker')).toEqual(['No separate check detected'])
+  expect(tasksOf(s, 'Judge')).toEqual(['No separate judge detected'])
   expect(tasksOf(s, 'Your review')).toEqual(['Ready for you'])
+
+  const job = 'Security review of the login'
+  const reviewed = { ...s, agents: [helper(job, rolesOf(job, 'general-purpose'), 'done')] }
+  expect(tasksOf(reviewed, 'Checker')).toEqual([`${job} / Haiku 5.5 helper, report is in`])
 
   // A finished check may have found problems, so it points at the report.
   const both = { ...s, agents: [helper('check it', ['verifier', 'judge'], 'done')] }
@@ -258,6 +273,6 @@ test('a check step done by the main agent is not a separate check', () => {
   let s: GlanceSnapshot = { ...EMPTY, status: 'working', startedAt: 0, agents: [helper('fix login', ['worker'], 'done')] }
   s = putTask(s, '1', { title: 'Review the fix', status: 'in_progress' }, 0)
   s = putTask(s, '1', { status: 'completed' }, 1)
-  expect(tasksOf({ ...s, status: 'idle', ended: 'answer' }, 'Checker')).toEqual(['No separate check ran'])
+  expect(tasksOf({ ...s, status: 'idle', ended: 'answer' }, 'Checker')).toEqual(['No separate check detected'])
   expect(tasksOf(s, 'Workers')).toEqual(['Review the fix / main agent', 'fix login / Haiku 5.5 helper'])
 })

@@ -38,7 +38,7 @@ export const footerOf = (s: GlanceSnapshot, now: number): Node | null => {
   const isUnchecked = s.status === 'idle' && !s.agents.some(a => a.roles.includes('verifier'))
   const words = last.map(task => `${MARK[task.state]} ${brief(task.text)} (${brief(task.who ?? '')})`)
   if (shown.length > 1) words.push(`${shown.length - 1} more under way`)
-  if (isUnchecked) words.push('No separate check ran')
+  if (isUnchecked) words.push('No separate check detected')
 
   return {
     type: 'col', props: { gap: 0 },

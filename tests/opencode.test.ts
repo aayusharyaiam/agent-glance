@@ -31,7 +31,7 @@ test('a real finished session reads as the six roles', () => {
     'Find the cause / main agent', 'Fix the login code / DeepSeek V4.1 Flash helper', 'Review the fix', 'Save the lesson',
   ])
   // This agent wrote that it had started a reviewer. It had not.
-  expect(tasksOf(source(), 'Checker')).toEqual(['No separate check ran'])
+  expect(tasksOf(source(), 'Checker')).toEqual(['No separate check detected'])
   expect(s.activity.some(a => a.text.includes('…'))).toBe(false)
 })
 

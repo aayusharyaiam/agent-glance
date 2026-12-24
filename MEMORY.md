@@ -23,7 +23,7 @@
 - Codex draws at most 3 rows of a plugin's footer (0.179.0). Its `/statusline` picker gives all MCP servers 5 seconds together, so one slow server hides the rest: set `tui.status_line_provider` directly.
 - Codex records each session live in `~/.codex/sessions`, so no hooks and no file of our own are needed. A helper's instructions are encrypted there; its name, model and end are not.
 - When driving another tool's screen from a script, check what is on screen before pressing Enter. One Enter landed on Codex's update prompt; nothing was installed.
-- Roles and steps read from free text need cautious rules: a check only by a leading verb or a role noun, a check step only for a checking helper, a plan never replaced by a few stray boxes. When unsure, say so.
+- Roles and steps read from free text need cautious rules: a check only by a leading verb, a role noun or a narrow noun-first check description, a check step only for a checking helper, a plan never replaced by a few stray boxes. When unsure, say so.
 - Two helpers on one step were shown as "Same helper as Checker", and two steps swapped helpers. Unit tests missed both; a live run with all six roles showed them.
 - Next: the desktop apps.
 
@@ -35,3 +35,10 @@
 - 0.2.0 (tree of six roles): checked by the implementer only, with tests and two live sessions at 28 columns, one with no helpers and one with two.
 - 0.3.0 (OpenCode 2.6.6 terminal): checked by the implementer only, with 39 tests and live sessions with a free model: helpers and steps at 150 columns, `/glance` at 92.
 - 0.4.0 (Codex 0.179.0 terminal, and stricter roles and steps everywhere): a separate agent (verifier and judge in one) graded it three times, reporting 7, then 5, then 4 narrower defects. All were fixed but two, which the README lists as limits. The last two fixes were checked by the implementer only. Live: all six roles in Claude Code, helpers in OpenCode and Codex.
+
+## Noun-first review detection, 2026-12-24
+
+- Reproduced Yash Parmar’s report: the new general-purpose “Security review of the login” assertion failed as worker (55 pass, 1 fail). Added a bounded noun-first check pattern; explicit labels and implementation/mixed-task exclusions retain priority. Added the four requested assertions and positive/negative boundary cases.
+- Checker and judge absence messages now say “detected”; the Codex footer has its own string, caught by the suite and separate reviewer, fixed before rebuilding. Completed check reports still do not establish passing verification. README describes the detection limit.
+- Final checks: npm run build passed; claude plugin test .: 56 pass, 0 fail; claude plugin validate .: passed with a warning that root CLAUDE.md is not plugin context; git diff --check passed. Separate verifier/judge reviewed the final diff and graded requested behavior PASS; full command execution was by the implementer. No commit, push or social follow-up.
+- Tooling: RTK 1.4.0 active via explicit wrappers; Graphify is installed but its existing graph points to old hooks/ paths and .graphifyrc has invalid syntax for the installed CLI. Direct targeted source reads used; no structural source changes. Headroom 0.46.0 installed, but no Headroom MCP tool exposed in this host; no active compression claimed.

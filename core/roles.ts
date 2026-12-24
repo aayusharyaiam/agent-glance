@@ -10,6 +10,8 @@ const NAMES: Readonly<Record<string, GlanceRole>> = {
 const LABEL = /^\s*([a-z]+(?:\s*(?:\+|&|\/|,|and)\s*[a-z]+)*)\s*:\s*/i
 // Asked to check, and nothing more: "Review the fix".
 const CHECKS = /^(re-?)?(verify|review|audit|double-check)\b/i
+// Clear noun-first check jobs, not arbitrary mentions such as "review page".
+const CHECK_JOB = /^(security|code|independent|implementation|regression|accessibility|performance) (review|audit|verification)(?:$|\s+(?:of|for)\b|\s*:)/i
 const JUDGES = /^(judge|grade|evaluate)\b/i
 // Named for the role itself: "verifier", "code-reviewer". Not "email verification".
 const CHECKER = /^([\w.:]+ )?(reviewer|verifier|checker|auditor)$/i
@@ -21,7 +23,7 @@ const spaced = (name: string) => name.replace(/[_-]+/g, ' ').trim()
 const jobRole = (job: string): GlanceRole | null => {
   const words = /^(re|double)-/i.test(job) ? job.trim() : spaced(job)
   if (WORK.test(words)) return null
-  if (CHECKS.test(words) || CHECKER.test(words)) return 'verifier'
+  if (CHECKS.test(words) || CHECKER.test(words) || CHECK_JOB.test(words)) return 'verifier'
   return JUDGES.test(words) || JUDGE.test(words) ? 'judge' : null
 }
 
@@ -177,8 +179,8 @@ export const teamOf = (s: GlanceSnapshot): TeamRole[] => {
       tasks: [note(steps ? `${steps} step${steps === 1 ? '' : 's'} planned` : 'No step list')],
     },
     role('Workers', work.worker, isOver ? 'No work was needed' : 'Not started'),
-    role('Checker', checks(work.verifier), isOver ? 'No separate check ran' : 'Not started'),
-    role('Judge', checks(work.judge), isOver ? 'No separate judge ran' : 'Not started'),
+    role('Checker', checks(work.verifier), isOver ? 'No separate check detected' : 'Not started'),
+    role('Judge', checks(work.judge), isOver ? 'No separate judge detected' : 'Not started'),
     { name: 'Your review', state: isReady ? 'active' : 'todo', tasks: [note(isReady ? 'Ready for you' : 'Not yet')] },
     {
       name: 'Memory',

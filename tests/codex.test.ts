@@ -41,7 +41,7 @@ test('a finished session says when nobody checked it', () => {
   const s = all(started(), ran('npm test'), item({ type: 'FileChange', status: 'completed', changes: { '/w/MEMORY.md': {} } }), ended())
   expect(headline(s)).toBe('Finished, ready for you')
   expect(tasksOf(s, 'Memory')).toEqual(['Lessons saved'])
-  expect(words(footerOf(s, 0)).split('\n')[2]).toBe('✓ Editing MEMORY.md (main agent) · No separate check ran')
+  expect(words(footerOf(s, 0)).split('\n')[2]).toBe('✓ Editing MEMORY.md (main agent) · No separate check detected')
 })
 
 test('waiting, stopping and going on are told apart', () => {
@@ -80,7 +80,7 @@ test('helpers working side by side are each named on their own step', () => {
 
 test('a helper that fixes review comments is not a Checker', () => {
   const s = all(started(), helper('started', 'fix_review_comments'), helper('completed', 'fix_review_comments'), ended())
-  expect(tasksOf(s, 'Checker')).toEqual(['No separate check ran'])
+  expect(tasksOf(s, 'Checker')).toEqual(['No separate check detected'])
 })
 
 test('a helper Codex lost track of does not keep the session working', () => {

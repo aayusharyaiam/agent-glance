@@ -113,7 +113,7 @@ The tools do not say which helper did which step, or what a helper is for, so th
 - With helpers side by side and nothing to tell them apart, it says **a helper or the main agent**.
 - In OpenCode and Codex, a step the agent renames halfway in a shortened list can appear twice.
 
-If no separate check ran, the panel says **No separate check ran**. "Report is in" means the check ended, not that it passed: read what it found.
+If no separate checker role is identified, the panel says **No separate check detected**. Role detection uses explicit labels, helper types and conservative job descriptions, including “Security review of the login”; it can miss other descriptions. "Report is in" means the check ended, not that it passed: read what it found.
 
 ## Privacy
 
